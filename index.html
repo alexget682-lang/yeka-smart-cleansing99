@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>የካ ፅዳት | Official Pink V9.6 Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root { --pink: #ff007f; --bg: #0d0006; }
+        body { background: var(--bg); color: #fff; font-family: 'Segoe UI', Roboto, sans-serif; overflow-x: hidden; }
+        .pink-neon { color: var(--pink); text-shadow: 0 0 10px var(--pink), 0 0 20px var(--pink); }
+        .glass-pink { background: rgba(45, 0, 22, 0.85); border: 2px solid var(--pink); border-radius: 20px; box-shadow: 0 0 20px rgba(255, 0, 127, 0.2); }
+        .btn-pink { background: var(--pink); color: #000; font-weight: 900; border-radius: 12px; transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .btn-pink:active { transform: scale(0.95); }
+        .input-pink { background: rgba(255, 0, 127, 0.05); border: 1px solid var(--pink); color: #fff; padding: 12px; border-radius: 10px; width: 100%; outline: none; }
+        .bar-v { width: 38px; border-radius: 8px 8px 2px 2px; transition: height 0.5s ease-in-out; min-height: 5px; }
+        #reader { width: 100% !important; border: none !important; border-radius: 15px; overflow: hidden; }
+        select option { background: #2d0016; color: white; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        const App = () => {
+            const [view, setView] = useState(() => {
+                const params = new URLSearchParams(window.location.search);
+                return params.get('page') === 'report' ? 'citizen' : 'landing';
+            });
+            const [complaints, setComplaints] = useState(() => JSON.parse(localStorage.getItem('yeka_v9_db')) || []);
+            const [keys, setKeys] = useState(() => JSON.parse(localStorage.getItem('yeka_v9_keys')) || { citizen: '0000', admin: '1111', creator: '2222' });
+            const [ui, setUi] = useState({ scanning: false, hasPhoto: false, location: null });
+            const [searchPhone, setSearchPhone] = useState('');
+            const [foundReports, setFoundReports] = useState([]);
+            const audioRef = useRef(new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3'));
+
+            const weredas = ["ወረዳ 01", "ወረዳ 02", "ወረዳ 03", "ወረዳ 04", "ወረዳ 05", "ወረዳ 06", "ወረዳ 07", "ወረዳ 08", "ወረዳ 09", "ወረዳ 10", "ወረዳ 11", "ወረዳ 12"];
+
+            useEffect(() => { localStorage.setItem('yeka_v9_db', JSON.stringify(complaints)); }, [complaints]);
+            useEffect(() => { localStorage.setItem('yeka_v9_keys', JSON.stringify(keys)); }, [keys]);
+
+            const handleLogin = (code, role) => {
+                if (code === keys[role]) setView(role);
+                else alert("የተሳሳተ ኮድ!");
+            };
+
+            const getLocation = () => {
+                if (navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition((pos) => {
+                        setUi(prev => ({...prev, location: { lat: pos.coords.latitude, lng: pos.coords.longitude }}));
+                        if (navigator.vibrate) navigator.vibrate(50);
+                        alert("GPS ቦታው ተገኝቷል!");
+                    }, () => alert("GPS መክፈት አልተቻለም።"));
+                }
+            };
+
+            const startScan = () => {
+                setUi(prev => ({...prev, scanning: true}));
+                setTimeout(() => {
+                    const scanner = new Html5Qrcode("reader");
+                    scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, 
+                    () => { scanner.stop(); setUi(prev => ({...prev, scanning: false})); setView('citizen'); }, 
+                    () => {}).catch(() => alert("ካሜራ አልተገኘም"));
+                }, 300);
+            };
+
+            const handleFileScan = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const html5QrCode = new Html5Qrcode("hidden-reader");
+                html5QrCode.scanFile(file, true)
+                    .then(() => { setView('citizen'); if (navigator.vibrate) navigator.vibrate(100); })
+                    .catch(() => alert("በምስሉ ላይ QR ኮድ አልተገኘም!"));
+            };
+
+            const submitForm = (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.target);
+                const data = Object.fromEntries(formData.entries());
+                const report = { ...data, id: Date.now(), status: 'New', location: ui.location, time: new Date().toLocaleString() };
+                
+                setComplaints([report, ...complaints]);
+                audioRef.current.play();
+                if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+
+                alert("ቅሬታዎ በተሳካ ሁኔታ ተመዝግቧል!");
+                setView('landing');
+                setUi({ scanning: false, hasPhoto: false, location: null });
+            };
+
+            const downloadExcel = () => {
+                const ws = XLSX.utils.json_to_sheet(complaints);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "Reports");
+                XLSX.writeFile(wb, "Yeka_Cleansing_Data.xlsx");
+            };
+
+            return (
+                <div className="min-h-screen max-w-md mx-auto flex flex-col relative border-x border-pink-900/30">
+                    <div id="hidden-reader" className="hidden"></div>
+                    <header className="p-4 glass-pink m-2 flex justify-between items-center sticky top-0 z-50">
+                        <div className="flex items-center gap-2">
+                            <i className="fas fa-recycle pink-neon text-2xl animate-pulse"></i>
+                            <h1 className="text-sm font-black pink-neon uppercase">የካ ፅዳት</h1>
+                        </div>
+                        <button onClick={() => setView('tracker')} className="text-[10px] font-black bg-white/10 px-3 py-2 rounded-lg border border-pink-500 uppercase">ክትትል</button>
+                    </header>
+
+                    <main className="flex-1 p-4 overflow-y-auto pb-20">
+                        {view === 'landing' && !ui.scanning && (
+                            <div className="space-y-6 pt-4 animate-in fade-in">
+                                <div className="text-center">
+                                    <div className="w-20 h-20 bg-[#ff007f] rounded-[30px] mx-auto flex items-center justify-center shadow-[0_0_25px_#ff007f] mb-4">
+                                        <i className="fas fa-trash-alt text-3xl text-black"></i>
+                                    </div>
+                                    <h2 className="text-2xl font-black italic">የየካ ፅዳት አስተዳደር</h2>
+                                    <p className="text-[9px] text-gray-500 uppercase font-bold tracking-[3px]">Yeka Cleansing Administration</p>
+                                </div>
+
+                                <div className="glass-pink p-5 text-center">
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <button onClick={startScan} className="btn-pink py-4 text-[10px] uppercase flex flex-col items-center gap-1">
+                                            <i className="fas fa-camera text-xl"></i> ካሜራ
+                                        </button>
+                                        <label className="bg-white/5 border border-pink-500/30 rounded-xl flex flex-col items-center justify-center py-4 cursor-pointer">
+                                            <i className="fas fa-images text-xl text-[#ff007f]"></i>
+                                            <span className="text-[10px] font-black uppercase mt-1">ጋላሪ</span>
+                                            <input type="file" accept="image/*" className="hidden" onChange={handleFileScan} />
+                                        </label>
+                                    </div>
+                                </div>
+
+                                {['citizen', 'admin', 'creator'].map(role => (
+                                    <div key={role} className="glass-pink p-4 flex flex-col gap-2">
+                                        <p className="text-[9px] font-black uppercase opacity-40 tracking-widest">{role} Login</p>
+                                        <div className="flex gap-2">
+                                            <input type="password" placeholder="Passcode" className="input-pink text-xs font-black" onKeyDown={(e) => e.key === 'Enter' && handleLogin(e.target.value, role)} />
+                                            <button onClick={(e) => handleLogin(e.target.previousSibling.value, role)} className="btn-pink px-5 py-2 text-[10px] uppercase font-black">GO</button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {ui.scanning && (
+                            <div className="glass-pink p-4 mt-6">
+                                <div id="reader"></div>
+                                <button onClick={() => setUi(prev => ({...prev, scanning: false}))} className="w-full mt-4 py-3 text-xs font-black uppercase border border-pink-500 rounded-xl">አቁም</button>
+                            </div>
+                        )}
+
+                        {view === 'tracker' && (
+                            <div className="space-y-4 animate-in slide-in-from-right">
+                                <div className="glass-pink p-6 text-center space-y-4">
+                                    <h2 className="text-xl font-black pink-neon uppercase">የቅሬታ ክትትል</h2>
+                                    <input type="tel" placeholder="ስልክ ቁጥር ያስገቡ" className="input-pink font-black text-center" onChange={(e) => setSearchPhone(e.target.value)} />
+                                    <button onClick={() => setFoundReports(complaints.filter(c => c.phone === searchPhone))} className="btn-pink w-full py-4 uppercase font-black">ፈልግ</button>
+                                </div>
+                                {foundReports.map(c => (
+                                    <div key={c.id} className="glass-pink p-4 border-l-4 border-l-pink-500 space-y-2">
+                                        <div className="flex justify-between font-black text-xs uppercase">
+                                            <span>{c.name}</span>
+                                            <span className="text-pink-500">{c.status}</span>
+                                        </div>
+                                        <div className="flex justify-between items-center text-[10px]">
+                                            <span className="opacity-50 italic">{c.time}</span>
+                                        </div>
+                                    </div>
+                                ))}
+                                <button onClick={() => setView('landing')} className="w-full py-3 text-[10px] font-black opacity-30 uppercase">ተመለስ</button>
+                            </div>
+                        )}
+
+                        {view === 'citizen' && (
+                            <form onSubmit={submitForm} className="glass-pink p-6 space-y-4 animate-in slide-in-from-bottom">
+                                <h2 className="text-xl font-black pink-neon uppercase text-center italic">አዲስ ቅሬታ</h2>
+                                <input name="name" placeholder="ሙሉ ስም" required className="input-pink" />
+                                <input name="phone" placeholder="ስልክ ቁጥር" required className="input-pink" />
+                                <select name="wereda" className="input-pink text-sm" required>
+                                    <option value="" disabled selected>ወረዳ ይምረጡ</option>
+                                    {weredas.map(w => <option key={w} value={w}>{w}</option>)}
+                                </select>
+                                <select name="type" className="input-pink text-sm font-black" required>
+                                    <option value="" disabled selected>የቆሻሻ አይነት</option>
+                                    <option value="የቤት ቆሻሻ">የቤት ቆሻሻ</option>
+                                    <option value="የንግድ ቆሻሻ">የንግድ ቆሻሻ</option>
+                                    <option value="የጎዳና ቆሻሻ">የጎዳና ቆሻሻ</option>
+                                </select>
+                                <select name="priority" className="input-pink text-sm font-black text-pink-500" required>
+                                    <option value="" disabled selected>የአስቸኳይነት ደረጃ</option>
+                                    <option value="በጣም አስቸኳይ">🚨 በጣም አስቸኳይ</option>
+                                    <option value="አስቸኳይ">⚠️ አስቸኳይ</option>
+                                    <option value="መደበኛ">✅ መደበኛ</option>
+                                </select>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <label className={`p-4 rounded-xl border-2 flex flex-col items-center gap-2 cursor-pointer ${ui.hasPhoto ? 'bg-green-600 border-none' : 'border-pink-500/30'}`}>
+                                        <i className="fas fa-camera text-xl"></i><span className="text-[9px] font-black uppercase">ፎቶ</span>
+                                        <input type="file" accept="image/*" capture="environment" className="hidden" onChange={() => setUi(prev => ({...prev, hasPhoto: true}))} />
+                                    </label>
+                                    <div onClick={getLocation} className={`p-4 rounded-xl border-2 flex flex-col items-center gap-2 cursor-pointer ${ui.location ? 'bg-green-600 border-none' : 'border-blue-500/50'}`}>
+                                        <i className="fas fa-map-marker-alt text-xl"></i><span className="text-[9px] font-black uppercase">GPS</span>
+                                    </div>
+                                </div>
+                                <button type="submit" className="btn-pink w-full py-5 text-lg font-black uppercase shadow-lg">ሪፖርት ላክ</button>
+                            </form>
+                        )}
+
+                        {(view === 'admin' || view === 'creator') && (
+                            <div className="space-y-6">
+                                <div className="flex justify-between items-center glass-pink p-3">
+                                    <h3 className="text-[10px] font-black pink-neon uppercase">{view} Dashboard</h3>
+                                    <button onClick={downloadExcel} className="bg-green-600 px-3 py-1 rounded text-[9px] font-black uppercase">Excel</button>
+                                </div>
+                                <div className="space-y-3">
+                                    {complaints.map(c => (
+                                        <div key={c.id} className="glass-pink p-4 space-y-3 relative">
+                                            <div className="flex justify-between font-black text-[11px] uppercase">
+                                                <span>{c.name} ({c.wereda})</span>
+                                                <span className="text-pink-500">{c.status}</span>
+                                            </div>
+                                            <div className="flex gap-2">
+                                                <button onClick={() => setComplaints(complaints.map(i => i.id === c.id ? {...i, status: 'In Progress'} : i))} className="bg-white/10 px-3 py-1.5 rounded text-[8px] font-black uppercase">ሂደት</button>
+                                                <button onClick={() => setComplaints(complaints.map(i => i.id === c.id ? {...i, status: 'Resolved'} : i))} className="bg-green-600/30 px-3 py-1.5 rounded text-[8px] font-black uppercase text-green-400">ተፈታ</button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                                <button onClick={() => setView('landing')} className="w-full py-4 text-[10px] font-black opacity-30 uppercase tracking-widest">Logout</button>
+                            </div>
+                        )}
+                    </main>
+
+                    <footer className="p-4 text-center border-t border-pink-900/20 bg-black/40">
+                        <p className="text-[8px] font-black tracking-[3px] opacity-40 uppercase">Developed by <span className="pink-neon">Alex Getachew</span> | 2026</p>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
